@@ -2733,7 +2733,6 @@ table(justdfa) oldmadina.experimental2 {
     render style FontSize { font_scale; normal_output; }
     render style FontSizeXScale { xscale_output; }
     render style AdaptiveMargins { xscale_output; }
-    render style SCLX { axis_output; }
     render style XScale { xscale_output; }
     render default { normal_output; }
   }
@@ -3853,19 +3852,10 @@ table(justdfa) oldmadina.experimental2 {
     balance;
   }
 
-  shrinkpolicy sclx {
-    fit_sclx 100;
-  }
-
   shrinkpolicy all_sk01_20 {
     all_features [sk01 sk02 sk03 sk04 sk05 sk06 sk07 sk08 sk09 sk10];
   }
 
-  shrinkpolicy scale {
-    scale;
-  }
-
-  # Append new policies to preserve the existing runtime override indices.
   shrinkpolicy weighted {
     candidate_width full_shape;
     fit_features [sk01 sk02 sk03];
