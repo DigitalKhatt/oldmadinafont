@@ -1,9 +1,10 @@
 #pragma once
-#include <map>
 #include <optional>
 #include <string>
 #include <tuple>
+#include <vector>
 
+#include "digitalkhatt/justify/declpolicy/JustificationCatalog.h"
 #include "GlyphVis.h"
 #include "Lookup.h"
 #include "Subtable.h"
@@ -38,6 +39,9 @@ class OldMadina : public Automedina {
   Lookup* defaultmarkdotmarks();
   Lookup* defaultmkmk();
   Lookup* stretchedFathaMkmk();
+  Lookup* fathaWidth(const digitalkhatt::justify::JustAttachment& attachment);
+  std::vector<ExtendedGlyph> exportAlternates;
+  std::optional<digitalkhatt::justify::JustAttachment> exportFatha;
   void addStretchedFathaBaseSubtables(Lookup* lookup);
   Lookup* ayanumbers();
   Lookup* ayanumberskern();

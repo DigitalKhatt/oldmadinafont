@@ -201,7 +201,7 @@ void checkIqlabModeration(OtLayout& layout, FontProvider& provider, hb_font_t* f
     const double full = width(u"نَۢ", 1, contextual);
     const double half = width(u"نَۢ", 0.5, contextual);
     require(half > 0 && std::abs(half - full * 0.5) < 20, "Iqlab must halve actual added width, allowing one quantization step");
-    require(std::abs(width(u"نَ͏ۢ", 0.5, contextual) - half) < 1, "Format controls must not break Fatha/Iqlab moderation");
+    require(std::abs(width(u"نَ\u034Fۢ", 0.5, contextual) - half) < 1, "Format controls must not break Fatha/Iqlab moderation");
     for (const auto text : {u"نَ", u"نَ بۢ", u"نَشۢ", u"نَّۢ"}) require(width(text, 1, contextual) == width(text, 0.5, contextual), "Moderation must not cross a word, base or unrelated mark");
   }
   attachment.followingGrowthScale = 0.5;
@@ -698,7 +698,7 @@ void checkFontOwnedGroupAnchors(OtLayout& layout) {
   require(!otherFont.getAnchor(glyph, subtable, "arbitrary_upper_name", {}), "Other fonts must inherit a nullopt callback with no mark-group policy");
 }
 
-void checkExportedAdvances(MPFont& mpFont, const std::string& features, hb_font_t* live, FontProvider& provider) {
+void checkExportedPositions(OtLayout& layout, MPFont& mpFont, const std::string& features, hb_font_t* live, FontProvider& provider) {
   using namespace digitalkhatt::justify::runtime;
   OtLayout exported(&mpFont, false, false);
   exported.toOpenType->isCff2 = true;
@@ -737,6 +737,45 @@ void checkExportedAdvances(MPFont& mpFont, const std::string& features, hb_font_
                               {HB_TAG('c','v','0','4'), body, 0, HB_FEATURE_GLOBAL_END}});
   compare(u"قَدِيرࣱ", {{HB_TAG('s','k','0','2'), 1, 0, HB_FEATURE_GLOBAL_END}});
   compare(u"وَ ۝١", {{HB_TAG('s','k','1','0'), 1, 0, HB_FEATURE_GLOBAL_END}}, true);
+
+  const auto& variants = exported.getSubstEquivGlyphs(exported.glyphCodePerName.at("fatha.stretched"));
+  for (int i = 1; i <= 160; ++i)
+    require(variants.contains({.lefttatweel = i / 16.0}), "Export omitted a Fatha grid position");
+  require(variants.contains({.lefttatweel = 0.8}), "Export rounded the off-grid Kaf response");
+  require(!layout.lookupsIndexByName.contains("fatha.width"), "Export selector must stay out of live shaping");
+
+  // Exported GSUB must reproduce the live post-substitution attachment,
+  // including the mark identity used by the base, dot and shadda anchors.
+  std::unique_ptr<hb_font_t, decltype(&hb_font_destroy)> native(layout.createFont(1, false, true), hb_font_destroy);
+  auto compareFatha = [&](std::u16string_view text, std::vector<hb_feature_t> tags) {
+    ShapingBuffer expected(shape(text, native.get(), tags, &provider, {}, true, digitalkhatt::justify::LineJustificationOperation::Stretch));
+    ShapingBuffer actual(shape(text, ot.get(), tags, nullptr, {}, false));
+    unsigned count = 0;
+    const auto* infos = hb_buffer_get_glyph_infos(expected.get(), &count);
+    require(count == hb_buffer_get_length(actual.get()), "Export changed Fatha probe glyph count");
+    const auto* before = hb_buffer_get_glyph_positions(expected.get(), nullptr);
+    const auto* after = hb_buffer_get_glyph_positions(actual.get(), nullptr);
+    bool found = false;
+    for (unsigned i = 0; i < count; ++i) {
+      if (layout.glyphNamePerCode.at(infos[i].codepoint) != "fatha.stretched") continue;
+      found = true;
+      const auto gid = hb_buffer_get_glyph_infos(actual.get(), nullptr)[i].codepoint;
+      const auto fitted = variants.find(layout.glyphParameters(infos[i]));
+      require(fitted != variants.end() && gid == fitted->second->charcode, "Export changed the fitted Fatha width");
+      require(before[i].x_offset == after[i].x_offset && before[i].y_offset == after[i].y_offset,
+              "Export moved the fitted Fatha");
+    }
+    require(found, "Fatha probe did not activate dependent positioning");
+  };
+  constexpr auto cv01 = HB_TAG('c','v','0','1');
+  for (unsigned step = 1; step <= 12; ++step) {
+    compareFatha(u"نَ", {{cv01, step, 0, 1}, {cv01, 1, 1, 2}});
+    compareFatha(u"نَۢ", {{cv01, step, 0, 1}, {cv01, 1, 1, 2}});
+    compareFatha(u"نَ\u034Fۢ", {{cv01, step, 0, 1}, {cv01, 1, 1, 2}});
+    compareFatha(u"نَّ", {{cv01, step, 0, 1}, {cv01, 1, 2, 3}});
+    compareFatha(u"لَكَ", {{cv01, step, 2, 3}, {cv01, 1, 3, 4}});
+  }
+  compareFatha(u"كَانَ", {{HB_TAG('c','v','0','3'), 1, 0, 1}, {cv01, 1, 1, 2}});
 }
 
 void checkShrinkAlefAboveDal(OtLayout& layout, FontProvider& provider, hb_font_t* font) {
@@ -1856,7 +1895,7 @@ int main(int argc, char** argv) {
     checkIndependentBowlLowerAnchors(layout, provider, font);
     checkSharedGlyphTopAnchor(layout);
     checkFontOwnedGroupAnchors(layout);
-    checkExportedAdvances(mpFont, features, font, provider);
+    checkExportedPositions(layout, mpFont, features, font, provider);
     hb_font_destroy(font);
     checkPreferredAinBehStretching(layout);
     checkPreferredJoinedStretching(layout);

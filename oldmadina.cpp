@@ -4,6 +4,10 @@
 #include <array>
 #include <cctype>
 #include <hb-ot.h>
+#include <map>
+#include <memory>
+#include <set>
+#include <utility>
 
 #include "GlyphVis.h"
 #include "Lookup.h"
@@ -15,6 +19,7 @@
 
 #include "digitalkhatt/core/Regex16.h"
 #include "digitalkhatt/project/FontProfile.h"
+#include "digitalkhatt/justify/declpolicy/DependentMarkWidth.h"
 
 using namespace std;
 
@@ -288,6 +293,16 @@ void OldMadina::generateSubstEquivGlyphs() {
   }
 
   substEquivGlyphs = std::move(reachableStates);
+
+  // Materialize output-only alternates last to preserve the regular cv glyph IDs.
+  if (!allFeatures.contains("cv01") || exportAlternates.empty()) return;
+  for (const auto& alternate : exportAlternates)
+    m_layout->getAlternate(alternate.code, alternate.parameters, true, true);
+  exportAlternates.clear();
+
+  // The second export pass rebuilds cv01 before resolving the policy's glyph sets.
+  for (const auto& attachment : m_layout->compiledJustificationCatalog->attachments)
+    if (attachment.name == "Fatha") exportFatha = attachment;
 }
 
 void OldMadina::generateGlyphs() {
@@ -2389,6 +2404,73 @@ Lookup* OldMadina::forwaw() {
   return lookup;
 }
 
+Lookup* OldMadina::fathaWidth(const digitalkhatt::justify::JustAttachment& attachment) {
+  using namespace digitalkhatt::justify;
+  const auto& codes = m_layout->glyphCodePerName;
+  const auto mark = codes.at("fatha");
+  const double maximum = m_layout->expandableGlyphs.at("fatha").maxLeft;
+  auto measure = [&](double left) -> std::optional<double> {
+    return m_layout->getGlyph(mark, {.lefttatweel = left})->width;
+  };
+
+  // Fixed steps encode connection growth in cv01. Only absolute responses
+  // need the final base outline to select a different mark.
+  std::map<double, std::set<std::uint16_t>> groups;
+  for (const auto& response : attachment.responses) {
+    if (response.mode != MarkResponseMode::WidthRatio && response.mode != MarkResponseMode::Parameter) continue;
+    auto addBase = [&](const GlyphVis& base) {
+      const auto left = dependentMarkResponseParameter(attachment, &response,
+          base.bbox.urx - base.bbox.llx, maximum, measure);
+      if (!left) throw std::runtime_error("Cannot resolve Fatha width for " + base.name);
+      if (*left > 0) groups[*left].insert(base.charcode);
+    };
+    for (const auto& name : response.glyphNames) {
+      const auto& base = glyphs.at(name);
+      if (base.sourceGlyphCode) continue;
+      addBase(base);
+      for (const auto& [params, variant] : m_layout->getSubstEquivGlyphs(base.charcode))
+        addBase(*variant);
+    }
+  }
+
+  auto selector = std::make_unique<Lookup>(m_layout);
+  selector->name = "fatha.width";
+  selector->feature = "cv01";
+  selector->type = Lookup::reversesub;
+  auto marks = attachment.followingMarkGlyphNames;
+  marks.push_back("fatha");
+  selector->setGlyphSet(marks);
+  const auto& inputs = m_layout->getSubstEquivGlyphs(mark);
+  const auto& targets = m_layout->getSubstEquivGlyphs(codes.at("fatha.stretched"));
+  std::set<std::uint16_t> followers;
+  for (const auto& name : attachment.followingMarkGlyphNames) followers.insert(codes.at(name));
+  for (const auto& [left, bases] : groups) {
+    auto addRule = [&] {
+      auto* rule = new ReverseChainSingleSubtable(selector.get());
+      selector->subtables.push_back(rule);
+      rule->backtrack.push_back(bases);
+      return rule;
+    };
+    // Iqlab takes precedence over the ordinary fit for the same base.
+    auto* compact = followers.empty() ? nullptr : addRule();
+    if (compact) compact->lookahead.push_back(followers);
+    auto* ordinary = addRule();
+    for (const auto& [params, glyph] : inputs) {
+      if (params.lefttatweel <= 0) continue;
+      auto select = [&](double value) {
+        return value == params.lefttatweel ? glyph : targets.at({.lefttatweel = value});
+      };
+      ordinary->subst[glyph->charcode] = select(left)->charcode;
+      if (compact) {
+        const auto adjusted = moderateDependentMarkWidth(attachment, left, params.lefttatweel,
+                                                         glyph->width, maximum, measure);
+        compact->subst[glyph->charcode] = select(adjusted.value())->charcode;
+      }
+    }
+  }
+  return selector.release();
+}
+
 Lookup* OldMadina::glyphalternates() {
   bool isExtended = m_layout->isExtended();
 
@@ -2540,6 +2622,29 @@ Lookup* OldMadina::glyphalternates() {
 #endif
 
   int cvNumber = 1;
+
+  // Fitted marks are outputs, so they must not consume cv01 step numbers.
+  // On reparse, bind the selector before cv01 adds its input-only half steps.
+  std::unique_ptr<Lookup> selector;
+  exportAlternates.clear();
+  if (exportFatha) {
+    selector.reset(fathaWidth(*exportFatha));
+    exportFatha.reset();
+  } else if (!isExtended && m_layout->compiledJustificationCatalog) {
+    using namespace digitalkhatt::justify;
+    for (const auto& attachment : m_layout->compiledJustificationCatalog->attachments) {
+      if (attachment.name != "Fatha" || !attachment.appliesDuring(LineJustificationOperation::Stretch)) continue;
+      const auto code = m_layout->glyphCodePerName.at("fatha.stretched");
+      const double maximum = m_layout->expandableGlyphs.at("fatha").maxLeft;
+      const auto grid = attachment.widthGrid;
+      for (unsigned i = 1; i < maximum * grid; ++i)
+        exportAlternates.emplace_back(code, double(i) / grid, 0);
+      exportAlternates.emplace_back(code, maximum, 0);
+      for (const auto& response : attachment.responses)
+        if (response.mode == MarkResponseMode::Parameter)
+          exportAlternates.emplace_back(code, response.parameterValue, 0);
+    }
+  }
 
   // cv01
   alternate = new Lookup(m_layout);
@@ -2711,5 +2816,9 @@ Lookup* OldMadina::glyphalternates() {
     }
   }*/
 
+  if (selector) {
+    m_layout->addLookup(alternate);
+    return selector.release();
+  }
   return alternate;
 }
