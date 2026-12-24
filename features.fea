@@ -2453,12 +2453,7 @@ if isShrink {
 
   lookup shrink.space.prio2.ignmore_marks {
     feature inherited;
-
-
-
-    pos space'<-10 0 -10 0>;
-
-
+    pos space <function shrinkSpace>;
   } shrink.space.prio2.ignmore_marks;
 
   lookup shrink.space.kern {

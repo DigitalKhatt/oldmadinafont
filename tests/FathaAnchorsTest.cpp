@@ -1,9 +1,11 @@
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <string_view>
 #include <tuple>
@@ -13,6 +15,7 @@
 #include "Layout/MushafLayout.h"
 #include "Layout/Lookup.h"
 #include "Layout/Subtable.h"
+#include "Layout/to_opentype.h"
 #include "Layout/GlyphVis.h"
 #include "automedina/automedina.h"
 #include "FeaParser/driver.h"
@@ -693,6 +696,47 @@ void checkFontOwnedGroupAnchors(OtLayout& layout) {
     CalcAnchor getanchorCalcFunctions(std::string, Subtable*) override { return {}; }
   } otherFont(layout);
   require(!otherFont.getAnchor(glyph, subtable, "arbitrary_upper_name", {}), "Other fonts must inherit a nullopt callback with no mark-group policy");
+}
+
+void checkExportedAdvances(MPFont& mpFont, const std::string& features, hb_font_t* live, FontProvider& provider) {
+  using namespace digitalkhatt::justify::runtime;
+  OtLayout exported(&mpFont, false, false);
+  exported.toOpenType->isCff2 = true;
+  const auto path = fs::temp_directory_path() /
+      ("oldmadina-widths-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".otf");
+  require(exported.toOpenType->GenerateFile(path, features), "Could not export Old Madina width probe");
+  const auto bytes = readFile(path);
+  fs::remove(path);
+  auto* blob = hb_blob_create(bytes.data(), static_cast<unsigned>(bytes.size()), HB_MEMORY_MODE_READONLY, nullptr, nullptr);
+  auto* face = hb_face_create(blob, 0);
+  hb_blob_destroy(blob);
+  std::unique_ptr<hb_font_t, decltype(&hb_font_destroy)> ot(hb_font_create(face), hb_font_destroy);
+  hb_face_destroy(face);
+  hb_ot_font_set_funcs(ot.get());
+
+  auto compare = [&](std::u16string_view text, std::vector<hb_feature_t> tags, bool negativeSpace = false) {
+    ShapingBuffer expected(shape(text, live, tags, &provider, {}, false));
+    ShapingBuffer actual(shape(text, ot.get(), tags, nullptr, {}, false));
+    unsigned count = 0;
+    const auto* before = hb_buffer_get_glyph_positions(expected.get(), &count);
+    const auto* after = hb_buffer_get_glyph_positions(actual.get(), nullptr);
+    require(count > 0 && count == hb_buffer_get_length(actual.get()), "Export changed width probe glyph count");
+    bool sawNegative = false;
+    for (unsigned i = 0; i < count; ++i) {
+      require(before[i].x_advance == after[i].x_advance, "Export changed a contextual glyph advance");
+      if (negativeSpace && before[i].x_advance < 0) {
+        const auto gid = hb_buffer_get_glyph_infos(actual.get(), nullptr)[i].codepoint;
+        require(hb_font_get_glyph_h_advance(ot.get(), gid) == 0, "Negative space must use zero hmtx and signed GPOS");
+        sawNegative = true;
+      }
+    }
+    require(!negativeSpace || sawNegative, "Space probe did not compress below zero");
+  };
+  for (unsigned body : {1u, 2u, 20u})
+    compare(u"وَلِلْكَٰفِرِينَ", {{HB_TAG('c','v','0','3'), 1, 0, HB_FEATURE_GLOBAL_END},
+                              {HB_TAG('c','v','0','4'), body, 0, HB_FEATURE_GLOBAL_END}});
+  compare(u"قَدِيرࣱ", {{HB_TAG('s','k','0','2'), 1, 0, HB_FEATURE_GLOBAL_END}});
+  compare(u"وَ ۝١", {{HB_TAG('s','k','1','0'), 1, 0, HB_FEATURE_GLOBAL_END}}, true);
 }
 
 void checkShrinkAlefAboveDal(OtLayout& layout, FontProvider& provider, hb_font_t* font) {
@@ -1812,6 +1856,7 @@ int main(int argc, char** argv) {
     checkIndependentBowlLowerAnchors(layout, provider, font);
     checkSharedGlyphTopAnchor(layout);
     checkFontOwnedGroupAnchors(layout);
+    checkExportedAdvances(mpFont, features, font, provider);
     hb_font_destroy(font);
     checkPreferredAinBehStretching(layout);
     checkPreferredJoinedStretching(layout);

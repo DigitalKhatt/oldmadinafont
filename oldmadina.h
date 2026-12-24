@@ -15,6 +15,7 @@ class OldMadina : public Automedina {
   Lookup* getLookup(std::string lookupName) override;
   CalcAnchor getanchorCalcFunctions(std::string functionName, Subtable* subtable) override;
   PairAdjustFunc getPairAdjustFunction(std::string functionName, Subtable* subtable) override;
+  SingleAdjustFunc getSingleAdjustFunction(std::string functionName, Subtable*) override;
 
   void generateSubstEquivGlyphs() override;
   bool preserveMarkGposHorizontal(hb_codepoint_t mark, const GlyphParameters& parameters) const override;

@@ -128,8 +128,10 @@ void OldMadina::generateSubstEquivGlyphs() {
   std::map<std::string, std::set<Lookup*>> familyRoots;
   for (const auto& [feature, featureLookups] : allFeatures) {
     if (!isFamilyTag(feature)) continue;
-    const std::string branch =
-        feature.starts_with("cv") ? feature : std::string{"sk"};
+    // KafBody (cv04) acts on the glyph selected by cv03, including its
+    // contextual join width. Other cv features remain independent.
+    const std::string branch = feature == "cv04" ? "cv03" :
+                               feature.starts_with("sk") ? "sk" : feature;
     familyRoots[branch].insert(featureLookups.begin(), featureLookups.end());
   }
 
@@ -200,6 +202,7 @@ void OldMadina::generateSubstEquivGlyphs() {
         }
       };
 
+  const auto& shrinkLookups = familyMembers["sk"];
   auto generateLookup = [&](Lookup* lookup) {
     if (lookup == nullptr || isLookupDisabled(lookup->name) ||
         !lookup->isGsubLookup() ||
@@ -209,6 +212,16 @@ void OldMadina::generateSubstEquivGlyphs() {
       if (auto* single =
               dynamic_cast<SingleSubtableWithParameters*>(subtable)) {
         generateSingleParameters(*single);
+      } else if (auto* replacement = dynamic_cast<SingleSubtable*>(subtable)) {
+        if (!shrinkLookups.contains(lookup)) continue;
+        // Shrinking can replace a glyph already adjusted by calt. Use
+        // getAlternate to clamp its coordinates to the new glyph's limits.
+        for (const auto& [from, to] : replacement->subst) {
+          if (from == to) continue;
+          const auto inputs = m_layout->getSubstEquivGlyphs(from);
+          for (const auto& [parameters, glyph] : inputs)
+            if (!parameters.isDefault()) m_layout->getAlternate(to, parameters, true, true);
+        }
       } else if (auto* alternate =
                      dynamic_cast<AlternateSubtableWithParameters*>(subtable)) {
         generateAlternateParameters(*alternate);
@@ -266,13 +279,8 @@ void OldMadina::generateSubstEquivGlyphs() {
     }
   };
 
-  /*
-   * Each cvXX stretching feature is an alternative branch, while skXX
-   * shrinking steps may accumulate with other skXX steps. A cvXX result must
-   * not feed another cvXX or any skXX lookup, and a shrinking result must not
-   * feed a cvXX lookup. Start every branch from the same neutral/cumulative
-   * state. Physical glyphs remain deduplicated by getAlternate().
-   */
+  // Start each stretch branch and the cumulative shrink branch from the
+  // same contextual states. Never combine stretching with shrinking.
   for (const auto& [branch, roots] : familyRoots) {
     substEquivGlyphs = neutralStates;
     generateOrdered(familyMembers.at(branch), roots);
@@ -657,6 +665,16 @@ PairAdjustFunc OldMadina::getPairAdjustFunction(std::string functionName,
   } else {
     return ret;
   }
+}
+
+SingleAdjustFunc OldMadina::getSingleAdjustFunction(std::string functionName, Subtable*) {
+  if (functionName != "shrinkSpace") return {};
+  // Live shaping already has the signed advance. For exported space
+  // variants, carry the part below zero in sk10 instead of unsigned hmtx.
+  return [extended = m_layout->isExtended()](GlyphVis* glyph) -> ValueRecord {
+    const int residual = extended ? 0 : std::min(0, toInt(glyph->width));
+    return {-10, 0, static_cast<std::int16_t>(-10 + residual), 0};
+  };
 }
 
 Lookup* OldMadina::getLookup(std::string lookupName) {
