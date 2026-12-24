@@ -269,17 +269,31 @@ unsigned u16(const digitalkhatt::ByteBuffer& table, std::size_t offset) {
   return (unsigned(table.data()[offset]) << 8) | table.data()[offset + 1];
 }
 
+void checkAttachmentOrder(const OtLayout& layout) {
+  // HarfBuzz takes the parent's vertical offset at the time of attachment.
+  const auto& order = layout.gposlookupsIndexByName;
+  for (auto base : {"shrink.gsub2.gpos", "shrink.kern1", "shrink.space.2.cont"}) {
+    require(order.at(base) < order.at("defaultmarkposition") && order.at(base) < order.at("defaultdotmarks"),
+            std::string(base) + " must move bases before vowels and dots attach");
+  }
+  for (auto marks : {"shrink.kern1.marks", "shrink.space.adjustmarks"}) {
+    require(order.at("adjustmarks") < order.at(marks) && order.at(marks) < order.at("defaultmkmk"),
+            std::string(marks) + " must adjust parent marks between attachment stages");
+  }
+  require(order.at("fatha.stretched.mkmk") < order.at("positionmeemiqlab"),
+          "Iqlab must follow the final position of the stretched Fatha");
+}
+
 void checkIqlabGlyphAnchors(OtLayout& layout) {
   const auto type = GlyphVis::AnchorType::MarkAnchor;
-  auto* lookup = layout.lookups.at(layout.lookupsIndexByName.at("defaultmkmk"));
-  MarkBaseSubtable* source = nullptr;
-  for (auto* raw : lookup->subtables) {
-    if (raw->name == "defaultmkmkmeemiqlab") source = static_cast<MarkBaseSubtable*>(raw);
-  }
-  require(source, "Missing Iqlab attachment subtable");
+  auto* lookup = layout.lookups.at(layout.lookupsIndexByName.at("positionmeemiqlab"));
+  require(lookup->type == Lookup::mark2mark && lookup->subtables.size() == 1, "Missing Iqlab attachment subtable");
+  auto* source = static_cast<MarkBaseSubtable*>(lookup->subtables.front());
   const auto& row = source->classes.at("meemiqlab");
   require(!row.basefunction && !row.markfunction, "Iqlab attachment must use glyph anchors without C++ calculators");
-  require(source->base == std::vector<std::string>{"fatha", "fatha.stretched", "damma"}, "Audit the authored anchor whenever another Iqlab parent is added");
+  require(source->sortedBaseCodes.size() == 3, "Audit the authored anchor whenever another Iqlab parent is added");
+  for (auto name : {"fatha", "fatha.stretched", "damma"})
+    require(std::ranges::find(source->sortedBaseCodes, layout.glyphCodePerName.at(name)) != source->sortedBaseCodes.end(), "Missing Iqlab parent");
 
   auto* meem = layout.getGlyph(layout.glyphCodePerName.at("meemiqlab"));
   require(meem->conatinsAnchor("meemiqlab", type), "Meem Iqlab must author its own mating anchor");
@@ -300,7 +314,7 @@ void checkIqlabGlyphAnchors(OtLayout& layout) {
   // Export a single-pair standard GPOS probe: both anchors must be identical
   // to live resolution, including baked parameterized parent glyphs.
   Lookup exported(&layout);
-  exported.name = "defaultmkmk";
+  exported.name = lookup->name;
   exported.type = Lookup::mark2mark;
   MarkBaseSubtable table(&exported);
   table.classes["meemiqlab"] = row;
@@ -1773,6 +1787,7 @@ int main(int argc, char** argv) {
     auto* font = layout.createFont(1, false);
     FontProvider provider(layout);
     checkShrinkAlefAboveDal(layout, provider, font);
+    checkAttachmentOrder(layout);
     for (const auto& [root, style] : {std::pair{"noon.fina.expa", 1}, {"kaf.fina.expa", 2}, {"kaf.init.ii", 3}, {"behshape.isol", 0}}) {
       for (const auto parent : {Parent::Base, Parent::Dot, Parent::Shadda}) checkDispatch(layout, provider, font, root, style, parent, 1);
       for (double left : {0.0625, oldmadina::FathaShaddaCenterLimit, oldmadina::FathaShaddaCenterLimit + 0.0625, 5.0}) checkDispatch(layout, provider, font, root, style, Parent::Shadda, left);

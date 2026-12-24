@@ -1215,15 +1215,6 @@ Lookup* OldMadina::defaultmkmk() {
   subtable->classes["lowmarks"].basefunction = Defaulbaseanchorforlow(*this, *subtable);
   subtable->classes["lowmarks"].markfunction = Defaullowmarkanchor(*this, *subtable);
 
-  subtable = new MarkBaseSubtable(lookup);
-  lookup->subtables.push_back(subtable);
-
-  subtable->name = "defaultmkmkmeemiqlab";
-  subtable->base = {"fatha", "fatha.stretched", "damma"};
-
-  subtable->classes["meemiqlab"].mark = {"meemiqlab"};
-  // Both sides of this attachment are authored in glyphs.mp.
-
   // hamzaabove.joined
   // subtable = new MarkBaseSubtable(lookup);
   // lookup->subtables.push_back(subtable);

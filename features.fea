@@ -1568,15 +1568,6 @@ lookup positionwawhahbase {
   pos waw.isol hah.isol'lookup lowmarkafterwawandreh.wawhah.base onedotdown kasra smalllowmeem;
 } positionwawhahbase;
 
-feature mark {
-  lookup positionwawhahbase;
-  lookup defaultmarkpositioncpp;
-  lookup defaultdotmarks;
-  lookup defaultwaqfmarktobase;
-  lookup joinedsmallletters;  
-  lookup adjustmarks;
-} mark;
-
 # Place Tah's parent marks before their vowels and iqlab attach.
 lookup positiontahmarkparents {
   feature mkmk;
@@ -1625,21 +1616,6 @@ lookup positionwawhahmeem {
 
   pos waw.isol hah.isol onedotdown kasra smalllowmeem'lookup lowmarkafterwawandreh.wawhah.meem;
 } positionwawhahmeem;
-
-feature mkmk {
-  lookup defaultmarkdotmarks;
-  lookup positiontahmarkparents;
-  lookup defaultmkmk;
-  lookup fatha.stretched.mkmk;
-  lookup defaultmkmkwaqf;
-  lookup caltmkmk;
-  lookup lowmarkafterwawandreh;    
-  lookup adjustmkmk;
-  lookup ainjeemkasra;
-  lookup positionsmalllowmeem;
-  lookup positionwawhahmeem;
-  #lookup adjustoverlap;
-} mkmk;
 
 # Justification decomposition, split by the connection being opened. A glyph
 # can be the second component of one ligature and the first of another:
@@ -1940,6 +1916,7 @@ if isShrink {
     sub [dal.fina] ([onedotup]?) [@FathaPosition] alef.isol'lookup alefadjustmentgsub.l1;
   } shrink.dalalef.gsub;
 
+  # Keep the matching mark offsets in shrink.kern1.marks after mark attachment.
   lookup shrink.kern1 {
 
     feature inherited;
@@ -2035,13 +2012,13 @@ if isShrink {
 
     pos [reh.fina] [@FathaPosition] [alef.isol]'<0 0 -50 0> [rectangularzero smallhighroundedzero]' ;
 
-    pos [dal.fina]' [kasra]' [behshape.init.beforereh]'<0 170 -200 0> [twodotsdown]'<-100 -100 0 0> [reh.fina]'<-50 170 -50 0> [fathatanidgham]' [alef.isol]'<0 100 0 0> ;
+    pos [dal.fina]' [kasra]' [behshape.init.beforereh]'<0 170 -200 0> [twodotsdown]' [reh.fina]'<-50 170 -50 0> [fathatanidgham]' [alef.isol]'<0 100 0 0> ;
 
-    pos [reh.isol]' [kasra]' [behshape.init.beforereh]'<0 50 -100 0> [twodotsdown]'<-50 -10 0 0> [reh.fina]'<0 50 0 0> [@FathaPosition];
+    pos [reh.isol]' [kasra]' [behshape.init.beforereh]'<0 50 -100 0> [twodotsdown]' [reh.fina]'<0 50 0 0> [@FathaPosition];
 
-    pos [behshape.init.beforereh] [onedotdown] [kasra] [reh.fina.afterbehshape]'<-100 0 -100 0> [@FathaPosition]'<50 50 0 0> [seen.init]';
+    pos [behshape.init.beforereh] [onedotdown] [kasra] [reh.fina.afterbehshape]'<-100 0 -100 0> [@FathaPosition]' [seen.init]';
 
-    pos [reh.fina.afterbehshape]' [@FathaPosition]'<-50 200 0 0> [alefmaksura.isol]'<0 50 -120 0>;
+    pos [reh.fina.afterbehshape]' [@FathaPosition]' [alefmaksura.isol]'<0 50 -120 0>;
 
     #pos [alef.isol]'<-50 0 -50 0> [hamzaabove]' [fatha]' [ain.init]' [sukun]';
 
@@ -2071,7 +2048,7 @@ if isShrink {
 
     pos [reh.isol]'<-50 0 -50 0> [@FathaPosition]' [behshape.init]' [smallalef.replacement]';
 
-    pos [reh.fina]'<-150 0 -150 0> [shadda]'<0 150 0 0> [@FathaPosition]' [hah.init]' [onedotdown]' [sukun]' [ain.fina]'<0 100 0 0> [kasra]';
+    pos [reh.fina]'<-150 0 -150 0> [shadda]' [@FathaPosition]' [hah.init]' [onedotdown]' [sukun]' [ain.fina]'<0 100 0 0> [kasra]';
 
     pos [reh.isol reh.fina waw.isol]'<-70 0 -70 0> [sukun damma @FathaPosition]' [heh.init.beforemeem.ii]' [damma]';
 
@@ -2610,32 +2587,11 @@ if isShrink {
 
   } shrink.space.with_marks ;
 
-  lookup shrink.space.adjustmarks {
-    feature inherited;
-
-    pos [reh.isol]' [dammatanidgham]'<0 150 0 0> space' [/^endofaya/]' ;
-
-
-
-  } shrink.space.adjustmarks;
-
   lookup shrink.space.2.cont {
-
     feature inherited;
-
-
-    lookup shrink.space.2.cont.l1 {
-      pos [smallalef.replacement] <0 200 0 0>;
-    } shrink.space.2.cont.l1;
-
-    pos [yehshape.fina.ii]'<-100 0 -100 0> [smallalef.replacement]'lookup shrink.space.2.cont.l1 [space]'  [hah.init]' ;
-
-
-    pos [yehshape.fina.ii]' space'<-100 0 -100 0> [alef.isol]'<0 30 0 0> [wasla]' ;
-
-  } shrink.space.2.cont ;
-
-
+    pos [yehshape.fina.ii]'<-100 0 -100 0> [smallalef.replacement]' space' [hah.init]';
+    pos [yehshape.fina.ii]' space'<-100 0 -100 0> [alef.isol]'<0 30 0 0> [wasla]';
+  } shrink.space.2.cont;
 
   feature sk01 {
     lookup shrink.gsub1;
@@ -2688,7 +2644,6 @@ if isShrink {
     lookup shrink.space;
     lookup shrink.space.with_marks;
     lookup shrink.space.2.cont;
-    lookup shrink.space.adjustmarks;
   } sk10;
 
   lookup shrink.space.sk11 {
@@ -2705,6 +2660,59 @@ if isShrink {
     lookup shrink.space.sk11;
   } sk11;
 }
+
+# Attach marks after all base offsets, including shrinking and cursive joins.
+feature mark {
+  lookup positionwawhahbase;
+  lookup defaultmarkpositioncpp;
+  lookup defaultdotmarks;
+  lookup defaultwaqfmarktobase;
+  lookup joinedsmallletters;
+  lookup adjustmarks;
+} mark;
+
+# Adjust attached marks before they become parents of other marks.
+if isShrink {
+  lookup shrink.kern1.marks {
+    feature inherited;
+    pos [dal.fina]' [kasra]' [behshape.init.beforereh]' [twodotsdown]'<-100 -100 0 0> [reh.fina]' [fathatanidgham]' [alef.isol]' ;
+    pos [reh.isol]' [kasra]' [behshape.init.beforereh]' [twodotsdown]'<-50 -10 0 0> [reh.fina]' [@FathaPosition];
+    pos [behshape.init.beforereh] [onedotdown] [kasra] [reh.fina.afterbehshape]' [@FathaPosition]'<50 50 0 0> [seen.init]';
+    pos [reh.fina.afterbehshape]' [@FathaPosition]'<-50 200 0 0> [alefmaksura.isol]';
+    pos [reh.fina]' [shadda]'<0 150 0 0> [@FathaPosition]' [hah.init]' [onedotdown]' [sukun]' [ain.fina]' [kasra]';
+  } shrink.kern1.marks;
+
+  lookup shrink.space.adjustmarks {
+    feature inherited;
+    pos [yehshape.fina.ii]' [smallalef.replacement]'<0 200 0 0> space' [hah.init]';
+    pos [reh.isol]' [dammatanidgham]'<0 150 0 0> space' [/^endofaya/]';
+  } shrink.space.adjustmarks;
+
+  feature sk03 { lookup shrink.kern1.marks; } sk03;
+  feature sk10 { lookup shrink.space.adjustmarks; } sk10;
+}
+
+# The stretched fatha must reach its final position before Iqlab attaches.
+lookup positionmeemiqlab {
+  feature mkmk;
+  pos mark [@FathaPosition damma] <anchor meemiqlab>
+    markClass meemiqlab <anchor meemiqlab> @meemiqlab;
+} positionmeemiqlab;
+
+feature mkmk {
+  lookup defaultmarkdotmarks;
+  lookup positiontahmarkparents;
+  lookup defaultmkmk;
+  lookup fatha.stretched.mkmk;
+  lookup positionmeemiqlab;
+  lookup defaultmkmkwaqf;
+  lookup caltmkmk;
+  lookup lowmarkafterwawandreh;
+  lookup adjustmkmk;
+  lookup ainjeemkasra;
+  lookup positionsmalllowmeem;
+  lookup positionwawhahmeem;
+} mkmk;
 
 # External DigitalKhatt justification catalog. This block is declarative: it
 # is compiled by the DigitalKhatt justifier and is never emitted as GSUB/GPOS.

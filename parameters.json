@@ -2952,20 +2952,6 @@
                 }
             }
         },
-        "defaultmkmkmeemiqlab": {
-            "meemiqlab": {
-                "baseparameters": {
-                    "damma": [
-                        20,
-                        0
-                    ],
-                    "fatha": [
-                        40,
-                        -20
-                    ]
-                }
-            }
-        },
         "defaultmkmktop": {
             "topmarks": {
                 "baseparameters": {
@@ -4644,6 +4630,22 @@
                     0,
                     0
                 ]
+            }
+        }
+    },
+    "positionmeemiqlab": {
+        "subtable1": {
+            "meemiqlab": {
+                "baseparameters": {
+                    "damma": [
+                        20,
+                        0
+                    ],
+                    "fatha": [
+                        40,
+                        -20
+                    ]
+                }
             }
         }
     },
